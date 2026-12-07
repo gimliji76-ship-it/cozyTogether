@@ -243,9 +243,22 @@ async function scSave(btn){
   }catch(e){
     const m=String(e.message);
     if(/wrong password/.test(m)){LS.del('gd_mpw');st.pw='';st.step='login';st.err='공용 비밀번호가 바뀐 것 같아요. 새 비밀번호를 입력해 주세요.';draw();return}
-    toast(/PGRST202|Could not find/.test(m)?'서버 설정이 아직 안 끝났어요. 관리자에게 알려 주세요. (supabase_setup_part8.sql 실행 필요)':'저장하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.');
+    if(missingFn(m)){
+      if(adminPw){
+        if(await adminScoreSave(rank,fl)){st.step='pick';draw();controls();stats();render();toast('점수를 저장했어요! 모두에게 바로 보여요 💛');return}
+        toast('저장하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.');
+      }else toast('지금은 관리자만 점수를 저장할 수 있어요. 맨 위 🔐 관리자 모드에 로그인한 뒤 다시 눌러 주세요.');
+    }else toast('저장하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.');
     btn.disabled=false;btn.textContent='💾 점수 저장';
   }
+}
+const missingFn=m=>/PGRST202|Could not find/.test(String(m));
+async function adminScoreSave(rank,fl){
+  if(!adminPw)return false;
+  D.rankScore=D.rankScore||{};
+  for(const r in rank){if(rank[r]===null)delete D.rankScore[r];else D.rankScore[r]=rank[r]}
+  fl.forEach(x=>{const f=D.flowers.find(y=>y.name===x.name);if(!f)return;if(x.score===null)delete f.score;else f.score=x.score});
+  return await sbPersist();
 }
 function adoptD(d){if(d&&Array.isArray(d.books)&&Array.isArray(d.flowers)){D.books=d.books;D.flowers=d.flowers;D.urls=d.urls||{};D.hidden=Array.isArray(d.hidden)?d.hidden:[];if(Array.isArray(d.soul2Default))D.soul2Default=d.soul2Default;if(Array.isArray(d.faqActive))D.faqActive=d.faqActive;if(d.rankScore&&typeof d.rankScore==='object')D.rankScore=d.rankScore;serverHasData=true}}
 function drawPick(){
@@ -341,7 +354,7 @@ async function save(){
     const d=await sbRpc('member_register',body);
     adoptD(d);
     const scn=st.added.filter(f=>f.score!=null).map(f=>({name:f.name,score:f.score}));
-    if(scn.length){try{const d2=await sbRpc('member_set_scores',{p_pw:st.pw,p_rank:{},p_flowers:scn});adoptD(d2)}catch(e){toast('꽃은 저장됐는데 점수는 저장하지 못했어요. ⭐ 점수 설정에서 다시 넣어 주세요.')}}
+    if(scn.length){try{const d2=await sbRpc('member_set_scores',{p_pw:st.pw,p_rank:{},p_flowers:scn});adoptD(d2)}catch(e){if(missingFn(e.message)&&adminPw){await adminScoreSave({},scn)}else toast('꽃은 저장됐는데 점수는 저장하지 못했어요. ⭐ 점수 설정에서 다시 넣어 주세요.')}}
     for(const f of st.added){if(f.dataUrl&&!DBIMG[f.name]&&!IMG[f.name]){await sbUpload(f.name,f.dataUrl)}}
     LS.set('gd_mname',st.name);
     st.added.forEach(f=>st.owned.add(f.name));st.init=new Set(st.owned);st.added=[];st.addOpen=false;
